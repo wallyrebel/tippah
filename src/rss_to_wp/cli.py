@@ -776,7 +776,12 @@ def process_entry(
 
     logger.info("processing_entry", title=title[:50])
 
-    if re.search(r"\b(?:promo|coupon)\s+codes?\b|\bno sweat (?:entries|bets)\b", title, re.I):
+    sportsbook_offer = re.search(
+        r"^(?:betmgm|draftkings|fanduel|betr)\b.{0,45}\b"
+        r"(?:bonus code|offers? new users.{0,50}\b(?:first[- ]bet|bonus bets?|signup bonus))\b",
+        title, re.I,
+    )
+    if sportsbook_offer or re.search(r"\b(?:promo|coupon)\s+codes?\b|\bno sweat (?:entries|bets)\b", title, re.I):
         logger.info("entry_skipped_promotion", title=title[:80])
         return {"_status": "skipped", "_skip_reason": "commercial_promotion"}
 

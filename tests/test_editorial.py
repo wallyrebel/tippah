@@ -342,11 +342,16 @@ def test_statewide_publisher_does_not_prove_story_relevance():
     assert reasons == ["statewide_relevance_needs_review"]
 
 
-def test_promotions_are_skipped_before_model_call(settings):
+@pytest.mark.parametrize("title", [
+    "Betr Promo Code FOXNEWS",
+    "BetMGM Bonus Code FOXNEWS: Cover Your First CFB Rivalry Week Bet Up To $1,500",
+    "BetMGM offers new users first-bet refund up to $1,500 with code FOXNEWS",
+])
+def test_promotions_are_skipped_before_model_call(settings, title):
     rewriter = Mock()
     result = process_entry(
         {
-            "title": "Betr Promo Code FOXNEWS",
+            "title": title,
             "summary": SOURCE,
             "link": "https://example.com/promo",
         },
