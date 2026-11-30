@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
+import re
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
 import time
 
 import feedparser
 import requests
 
+from rss_to_wp.editorial import plain_text
 from rss_to_wp.utils import get_logger
 
 logger = get_logger("feeds.parser")
+
+MEMA = "https://fetchrss.com/feed/1vcaujD2G3c21vcd2xFDTBzm.rss"
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 3
@@ -76,6 +82,28 @@ def fetch_feed(url: str) -> bytes:
     raise RuntimeError("feed_attempts_exhausted")
 
 
+def expired_storm_outlook(entry: dict[str, Any], today: date) -> bool:
+    """Recognize the single-day MEMA severe-storm outlook with a daytime window."""
+    text = plain_text(get_entry_content(entry))
+    weekdays = r"Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday"
+    match = re.search(
+        rf"risk of severe storms on ({weekdays})\s*\((\d{{1,2}}/\d{{1,2}}/(?:\d{{4}}|\d{{2}}))\)",
+        text, re.I,
+    )
+    if not match or len(re.findall(rf"\b(?:{weekdays})\b", text, re.I)) != 1:
+        return False
+    if not re.search(r"Timing:\s*\d{1,2}(?::\d{2})?\s*a\.?m\.?\s*[-–—]\s*\d{1,2}(?::\d{2})?\s*p\.?m\.?\s*(?:Potential Threats:|$)", text, re.I):
+        return False
+    if len(re.findall(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b", text)) != 1 or re.search(r"\b(?:tomorrow|overnight|extended|extension|another round|next day)\b", text, re.I):
+        return False
+    value = match[2]
+    try:
+        day = datetime.strptime(value, "%m/%d/%Y" if len(value.rsplit("/", 1)[1]) == 4 else "%m/%d/%y").date()
+    except ValueError:
+        return False
+    return day < today and day.strftime("%A").lower() == match[1].lower()
+
+
 def parse_feed(url: str) -> Optional[dict[str, Any]]:
     """Parse an RSS/Atom feed from URL.
 
@@ -108,6 +136,9 @@ def parse_feed(url: str) -> Optional[dict[str, Any]]:
             )
             # Continue anyway - feedparser often recovers
 
+        if url == MEMA:
+            today = datetime.now(ZoneInfo("America/Chicago")).date()
+            feed.entries = [entry for entry in feed.entries if not expired_storm_outlook(entry, today)]
         if not feed.entries:
             logger.info("feed_empty", url=url)
             return feed
